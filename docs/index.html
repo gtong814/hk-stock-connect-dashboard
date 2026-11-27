@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>港股通 Stage Analysis Dashboard</title>
+  <style>
+    :root {
+      --border: #e5e7eb;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --bg: #ffffff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      background: #f8fafc;
+      color: var(--text);
+      font-size: 13px;
+    }
+    .container {
+      max-width: 1380px;
+      margin: 0 auto;
+      background: var(--bg);
+      border-radius: 10px;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+      padding: 18px 20px;
+    }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .meta {
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    input[type="search"] {
+      padding: 7px 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      width: 240px;
+      font-size: 13px;
+    }
+    .btn-group { display: flex; gap: 6px; flex-wrap: wrap; }
+    .filter-btn {
+      padding: 6px 12px;
+      border: 1px solid #d1d5db;
+      background: #fff;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .filter-btn.active {
+      background: #111827;
+      color: #fff;
+      border-color: #111827;
+    }
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      white-space: nowrap;
+    }
+    th {
+      background: #f9fafb;
+      color: #374151;
+      font-weight: 600;
+      font-size: 12px;
+      padding: 10px 8px;
+      border-bottom: 2px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+      text-align: center;
+    }
+    th.left, td.left { text-align: left; }
+    th:hover { background: #f3f4f6; }
+    td {
+      padding: 8px 8px;
+      border-bottom: 1px solid #f1f5f9;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    tbody tr:hover { filter: brightness(0.97); }
+    a.ticker-link {
+      color: #111827;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    a.ticker-link:hover { text-decoration: underline; color: #2563eb; }
+
+    /* Stage 色塊 (對應截圖) */
+    .stage-2  { background: #92e3a9; font-weight: 600; }
+    .stage-2b { background: #c5f2d1; font-weight: 600; }
+    .stage-13 { background: #a8d8f8; font-weight: 600; }
+    .stage-4  { background: #f8b4b4; font-weight: 600; }
+    .stage-4m { background: #fbd5d5; font-weight: 600; }
+
+    /* SATA 0-10 熱力圖色階 */
+    .sata-10 { background: #34c77b; color: #fff; font-weight: 700; }
+    .sata-9  { background: #59d492; color: #064e3b; font-weight: 600; }
+    .sata-8  { background: #81e1ab; color: #064e3b; font-weight: 600; }
+    .sata-7  { background: #aaecc5; color: #065f46; }
+    .sata-6  { background: #d5f6e2; color: #065f46; }
+    .sata-5  { background: #f3f6f4; color: #374151; }
+    .sata-4  { background: #fde8e8; color: #7f1d1d; }
+    .sata-3  { background: #f9b8b8; color: #7f1d1d; }
+    .sata-2  { background: #f38b8b; color: #7f1d1d; font-weight: 600; }
+    .sata-1  { background: #ee6060; color: #fff; font-weight: 600; }
+    .sata-0  { background: #e64646; color: #fff; font-weight: 700; }
+
+    .pos { color: #0f766e; }
+    .neg { color: #dc2626; }
+    .sort-arrow { font-size: 10px; margin-left: 3px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <h1>港股通 Stage Analysis & SATA Dashboard</h1>
+        <div class="meta" id="metaInfo">載入中...</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <input type="search" id="searchInput" placeholder="搜尋代碼或名稱 (例: 0700 / 騰訊)" />
+      <div class="btn-group" id="stageFilters">
+        <button class="filter-btn active" data-stage="ALL">全部</button>
+        <button class="filter-btn" data-stage="2">Stage 2</button>
+        <button class="filter-btn" data-stage="2B">Stage 2B</button>
+        <button class="filter-btn" data-stage="1/3">Stage 1/3</button>
+        <button class="filter-btn" data-stage="4">Stage 4 / 4-</button>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th data-key="rank">Rank</th>
+            <th data-key="ticker" class="left">Ticker</th>
+            <th data-key="name" class="left">Name</th>
+            <th data-key="price">Price</th>
+            <th data-key="pct_chg_d">% Chg (D)</th>
+            <th data-key="stage">Stage</th>
+            <th data-key="sata_w">SATA (W)</th>
+            <th data-key="score_chg_w">Score Chg (W)</th>
+            <th data-key="sata_d">SATA (D)</th>
+            <th data-key="score_chg_d">Score Chg (D)</th>
+            <th data-key="mansfield_rs_w">Mansfield RS (W)</th>
+            <th data-key="rs_chg_w">RS Chg (W)</th>
+            <th data-key="comp_rating">Comp. Rating</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    let allStocks = [];
+    let currentSort = { key: "sata_w", asc: false };
+    let activeStage = "ALL";
+
+    function fmtSigned(val, suffix = "") {
+      if (val > 0) return `+${val}${suffix}`;
+      return `${val}${suffix}`;
+    }
+
+    function stageClass(stage) {
+      if (stage === "2") return "stage-2";
+      if (stage === "2B") return "stage-2b";
+      if (stage === "1/3") return "stage-13";
+      if (stage === "4-") return "stage-4m";
+      return "stage-4";
+    }
+
+    function tvUrl(ticker) {
+      const num = parseInt(ticker.replace(".HK", ""), 10);
+      return `https://www.tradingview.com/chart/?symbol=HKEX:${num}`;
+    }
+
+    function render() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      let rows = allStocks.filter(s => {
+        const matchText = s.ticker.toLowerCase().includes(q) || s.name.toLowerCase().includes(q);
+        if (!matchText) return false;
+        if (activeStage === "ALL") return true;
+        if (activeStage === "4") return s.stage === "4" || s.stage === "4-";
+        return s.stage === activeStage;
+      });
+
+      const { key, asc } = currentSort;
+      rows.sort((a, b) => {
+        const va = a[key], vb = b[key];
+        if (typeof va === "string") return asc ? va.localeCompare(vb) : vb.localeCompare(va);
+        if (va === vb) return b.comp_rating - a.comp_rating;
+        return asc ? va - vb : vb - va;
+      });
+
+      document.querySelectorAll("th").forEach(th => {
+        th.querySelector(".sort-arrow")?.remove();
+        if (th.dataset.key === key) {
+          const span = document.createElement("span");
+          span.className = "sort-arrow";
+          span.textContent = asc ? "▲" : "▼";
+          th.appendChild(span);
+        }
+      });
+
+      const tbody = document.getElementById("tableBody");
+      tbody.innerHTML = rows.map(s => `
+        <tr>
+          <td>${s.rank}</td>
+          <td class="left"><a class="ticker-link" href="${tvUrl(s.ticker)}" target="_blank">${s.ticker}</a></td>
+          <td class="left">${s.name}</td>
+          <td>${s.price.toFixed(2)}</td>
+          <td class="${s.pct_chg_d >= 0 ? "pos" : "neg"}">${fmtSigned(s.pct_chg_d.toFixed(2), "%")}</td>
+          <td class="${stageClass(s.stage)}">${s.stage}</td>
+          <td class="sata-${s.sata_w}">${s.sata_w}</td>
+          <td>${fmtSigned(s.score_chg_w)}</td>
+          <td class="sata-${s.sata_d}">${s.sata_d}</td>
+          <td>${fmtSigned(s.score_chg_d)}</td>
+          <td class="${s.mansfield_rs_w >= 0 ? "pos" : "neg"}">${s.mansfield_rs_w.toFixed(2)}</td>
+          <td class="${s.rs_chg_w >= 0 ? "pos" : "neg"}">${fmtSigned(s.rs_chg_w.toFixed(2))}</td>
+          <td><strong>${s.comp_rating.toFixed(2)}</strong></td>
+        </tr>
+      `).join("");
+    }
+
+    document.querySelectorAll("th").forEach(th => {
+      th.addEventListener("click", () => {
+        const key = th.dataset.key;
+        if (currentSort.key === key) currentSort.asc = !currentSort.asc;
+        else currentSort = { key, asc: key === "rank" || key === "ticker" };
+        render();
+      });
+    });
+
+    document.getElementById("searchInput").addEventListener("input", render);
+    document.querySelectorAll(".filter-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeStage = btn.dataset.stage;
+        render();
+      });
+    });
+
+    fetch("data.json")
+      .then(r => r.json())
+      .then(data => {
+        allStocks = data.stocks || [];
+        document.getElementById("metaInfo").textContent =
+          `更新時間：${data.updated_at} ｜ 基準指數：${data.benchmark} ｜ 成分股數：${data.total}`;
+        render();
+      })
+      .catch(() => {
+        document.getElementById("metaInfo").textContent = "尚未生成 data.json，請先執行 GitHub Actions。";
+      });
+  </script>
+</body>
+</html>
